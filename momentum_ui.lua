@@ -1036,6 +1036,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     -- Public controls ---------------------------------------------------------
     local columns,controlsByFlag,keyActions={},{},{}
     local activeSlider
+    local activeColorDrag,activeColorTouch
     local unloadCallbacks={}
     local function safeCallback(callback,...)
         if type(callback)=="function" then
@@ -1276,6 +1277,95 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             connect(box.FocusLost,function() c:SetValue(box.Text) end)
             return remember(c)
         end
+        function sectionApi:AddColorPicker(opts)
+            opts=normalizeSettings(opts)
+            local r=row(29)
+            flexibleLabel(r,controlName(opts,"Color"),0,0,-52,29)
+            local swatch=new("TextButton",r,{Position=UDim2.new(1,-42,0,3),Size=UDim2.fromOffset(42,23),
+                BackgroundColor3=C.white,BorderSizePixel=0,Text="",AutoButtonColor=false})
+            round(swatch,5); border(swatch)
+
+            local picker=new("Frame",r,{Position=UDim2.fromOffset(0,35),Size=UDim2.new(1,0,0,139),
+                BackgroundTransparency=1,Visible=false})
+            local field=new("Frame",picker,{Size=UDim2.new(1,-28,1,0),BackgroundColor3=Color3.fromRGB(255,0,0),
+                BorderSizePixel=0,ClipsDescendants=true})
+            round(field,5)
+            local saturation=new("Frame",field,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.white,BorderSizePixel=0})
+            round(saturation,5)
+            new("UIGradient",saturation,{Transparency=NumberSequence.new(0,1)})
+            local shade=new("Frame",field,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,ZIndex=2})
+            round(shade,5)
+            new("UIGradient",shade,{Rotation=90,Transparency=NumberSequence.new(1,0)})
+            local fieldHit=new("TextButton",field,{Size=UDim2.fromScale(1,1),Text="",BackgroundTransparency=1,
+                BorderSizePixel=0,AutoButtonColor=false,ZIndex=3})
+            local cursor=new("Frame",fieldHit,{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(12,12),
+                BackgroundTransparency=1,BorderSizePixel=0,ZIndex=4})
+            round(cursor,6)
+            new("UIStroke",cursor,{Thickness=2,Color=C.white})
+
+            local hueBar=new("TextButton",picker,{Position=UDim2.new(1,-18,0,0),Size=UDim2.fromOffset(18,139),
+                BackgroundColor3=C.white,BorderSizePixel=0,Text="",AutoButtonColor=false,ClipsDescendants=true})
+            round(hueBar,5)
+            local keys={}
+            for i=0,6 do table.insert(keys,ColorSequenceKeypoint.new(i/6,Color3.fromHSV(i/6,1,1))) end
+            new("UIGradient",hueBar,{Rotation=90,Color=ColorSequence.new(keys)})
+            local hueCursor=new("Frame",hueBar,{AnchorPoint=Vector2.new(0,.5),Size=UDim2.new(1,0,0,4),
+                BackgroundColor3=C.white,BorderSizePixel=0,ZIndex=3})
+            round(hueCursor,2); border(hueCursor,Color3.fromRGB(10,10,10))
+
+            local hue,sat,val=0,0,1
+            local choosing=false
+            local function normalizeColor(value)
+                if typeof(value)=="Color3" then
+                    return string.format("#%02X%02X%02X",math.round(value.R*255),math.round(value.G*255),math.round(value.B*255))
+                end
+                if type(value)=="string" then
+                    local hex=value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+                    if hex then return "#"..hex:upper() end
+                end
+            end
+            local c=bindValue(r,opts,opts.Default or "#FFFFFF",normalizeColor,function(value)
+                local color=Color3.fromRGB(tonumber(value:sub(2,3),16),tonumber(value:sub(4,5),16),tonumber(value:sub(6,7),16))
+                local newHue,newSat,newVal=color:ToHSV()
+                if not choosing then
+                    if newSat>0 and newVal>0 then hue=newHue end
+                    sat,val=newSat,newVal
+                end
+                swatch.BackgroundColor3=color
+                field.BackgroundColor3=Color3.fromHSV(hue,1,1)
+                cursor.Position=UDim2.fromScale(sat,1-val)
+                hueCursor.Position=UDim2.fromScale(0,hue)
+            end)
+            local function selectSV(position)
+                if not picker.Visible or field.AbsoluteSize.X<=0 or field.AbsoluteSize.Y<=0 then return end
+                sat=math.clamp((position.X-field.AbsolutePosition.X)/field.AbsoluteSize.X,0,1)
+                val=1-math.clamp((position.Y-field.AbsolutePosition.Y)/field.AbsoluteSize.Y,0,1)
+                choosing=true
+                c:SetValue(Color3.fromHSV(hue,sat,val))
+                choosing=false
+            end
+            local function selectHue(position)
+                if not picker.Visible or hueBar.AbsoluteSize.Y<=0 then return end
+                hue=math.clamp((position.Y-hueBar.AbsolutePosition.Y)/hueBar.AbsoluteSize.Y,0,0.999999)
+                choosing=true
+                c:SetValue(Color3.fromHSV(hue,sat,val))
+                choosing=false
+            end
+            local function beginDrag(input,callback)
+                if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                    activeColorDrag=callback
+                    activeColorTouch=input.UserInputType==Enum.UserInputType.Touch and input or nil
+                    callback(input.Position)
+                end
+            end
+            connect(fieldHit.InputBegan,function(input) beginDrag(input,selectSV) end)
+            connect(hueBar.InputBegan,function(input) beginDrag(input,selectHue) end)
+            connect(swatch.Activated,function()
+                picker.Visible=not picker.Visible
+                r.Size=UDim2.new(1,0,0,picker.Visible and 174 or 29)
+            end)
+            return remember(c)
+        end
         function sectionApi:AddKeybind(opts)
             opts=normalizeSettings(opts)
             local r=row(33)
@@ -1324,9 +1414,15 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
 
     connect(UIS.InputChanged,function(input)
         if activeSlider and input.UserInputType==Enum.UserInputType.MouseMovement then activeSlider(input.Position.X) end
+        if activeColorDrag and (input==activeColorTouch or (not activeColorTouch and input.UserInputType==Enum.UserInputType.MouseMovement)) then
+            activeColorDrag(input.Position)
+        end
     end)
     connect(UIS.InputEnded,function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 then activeSlider=nil end
+        if input==activeColorTouch or input.UserInputType==Enum.UserInputType.MouseButton1 then
+            activeColorDrag,activeColorTouch=nil,nil
+        end
     end)
 
     local function configPath()
