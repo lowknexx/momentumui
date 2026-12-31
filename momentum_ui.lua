@@ -56,11 +56,10 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     SOFTWARE.
     ]]
     local lucideIcons={
-        Combat="rbxassetid://134242818164054", -- crosshair
         ESP="rbxassetid://100033680381365", -- eye
-        Visuals="rbxassetid://86350350950064", -- palette
         World="rbxassetid://114238209622913", -- globe
-        Player="rbxassetid://136485052187963", -- user-round
+        Sky="rbxassetid://86114208148727", -- cloud-sun
+        Effects="rbxassetid://138635884129147", -- sparkles
         Settings="rbxassetid://80758916183665", -- settings
         ["crosshair"]="rbxassetid://134242818164054",
         ["eye"]="rbxassetid://100033680381365",
@@ -84,12 +83,10 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         ["zap"]="rbxassetid://130551565616516"
     }
     -- Roblox catalog bundle 124845482342005 ("Realistic Movement").
-    local REALISTIC_WALK,REALISTIC_IDLE="133035731246661","116552590636640"
+    local REALISTIC_IDLE="116552590636640"
     -- Resolved from Animate on an official R15 model created from outfit
     -- 5647368239187777 using Players:CreateHumanoidModelFromDescriptionAsync.
-    -- Both clips were successfully loaded on the connected Madium client.
-    local REALISTIC_WALK_CLIP_ID,REALISTIC_IDLE_CLIP_ID="88274961600345","75759024661257"
-    local WALK_DURATION,IDLE_FADE=2.10,.30
+    local REALISTIC_IDLE_CLIP_ID="75759024661257"
     local ENABLE_REALISTIC_MOVEMENT=true
     local connections = {}
     local alive = true
@@ -166,13 +163,13 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     local initialScale=math.min(1,screen.X/(W+28),screen.Y/(H+28))
     local scale = new("UIScale",canvas,{Scale=initialScale})
     local state = {watermark=true,keylist=true,user=true,fps=true,ping=true,menuKey="Insert",
-        blur=windowOptions.Blur~=false,selected={},espSelected={},flags={}}
+        blur=windowOptions.Blur~=false,espSelected={},flags={}}
     if windowOptions.MenuKey~=nil then
         local name=tostring(windowOptions.MenuKey):gsub("^Enum.KeyCode%.","")
         local ok,key=pcall(function() return Enum.KeyCode[name] end)
         if ok and key and key~=Enum.KeyCode.Unknown then state.menuKey=key.Name end
     end
-    local activeTab,open="Combat",windowOptions.Open~=false
+    local activeTab,open="ESP",windowOptions.Open~=false
     local modules = {}
     local refreshKeys
     local captureControl
@@ -224,7 +221,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     local divider=rect(rail,RAIL-1,12,1,H-24,C.border); divider.BackgroundTransparency=.72
     local titlebar=rect(main,RAIL+12,0,PAGE_W,54,C.black)
     titlebar.BackgroundTransparency=1
-    local pageTitle=label(titlebar,"Combat",0,0,240,54,C.white)
+    local pageTitle=label(titlebar,"ESP",0,0,240,54,C.white)
     pageTitle.Font=Enum.Font.GothamBold
     pageTitle.TextSize=21
     local logo = new("ImageLabel",rail,{Name="MomentumLogo",Position=UDim2.fromOffset(17,14),Size=UDim2.fromOffset(42,42),
@@ -248,7 +245,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         if alive and ok and asset then logo.Image=asset; fallback.Visible=false end
     end)
 
-    local tabs={"Combat","ESP","Visuals","World","Player","Settings"}
+    local tabs={"ESP","World","Sky","Effects","Settings"}
     local tabButtons,navIcons,navLabels,navIndicators,pages={},{},{},{},{}
     local content=rect(main,RAIL+12,60,PAGE_W,PAGE_H,C.black)
     content.BackgroundTransparency=1
@@ -263,11 +260,10 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     for _,name in ipairs(tabs) do
         createPage(name)
     end
-    local preview=card(pages.Combat,COL+12,0,PW,PH)
-    preview.Name="CombatPreview"
-    local espPreview=card(pages.ESP,COL+12,0,PW,PH)
-    espPreview.Name="ESPPreview"
-    espPreview.Visible=false
+    local preview=card(pages.ESP,COL+12,0,PW,PH)
+    preview.Name="ESPPreview"
+    preview.Visible=false
+
     local viewport=new("ViewportFrame",preview,{Position=UDim2.fromOffset(8,8),
         Size=UDim2.fromOffset(PW-16,PH-16),BackgroundColor3=Color3.fromRGB(10,10,10),
         BackgroundTransparency=.06,BorderSizePixel=0,ClipsDescendants=true,
@@ -277,9 +273,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     local world=new("WorldModel",viewport)
     local camera=new("Camera",viewport,{FieldOfView=35})
     viewport.CurrentCamera=camera
-    local markers=rect(viewport,0,0,PW-16,PH-16,C.black)
-    markers.BackgroundTransparency=1
-    markers.ZIndex=4
+
     local hitLayer=new("TextButton",viewport,{Name="BodyHitArea",Size=UDim2.fromScale(1,1),
         BackgroundTransparency=1,BorderSizePixel=0,Text="",AutoButtonColor=false,
         Active=true,ZIndex=8})
@@ -293,14 +287,14 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         ["Right Leg"]={"RightUpperLeg","RightLowerLeg","RightFoot"}
     }
     local model, regionParts = nil, {}
-    local markerButtons, overlays, motors = {}, {}, {}
+    local overlays, motors = {}, {}
     local partToRegion,pickParts={},{}
     local regionCallbacks={}
     local pickParams=RaycastParams.new()
     pickParams.FilterType=Enum.RaycastFilterType.Include
     pickParams.RespectCanCollide=false
-    local function isPreviewTab(tab) return tab=="Combat" or tab=="ESP" end
-    local function selections(tab) return tab=="ESP" and state.espSelected or state.selected end
+    local function isPreviewTab(tab) return tab=="ESP" end
+    local function selections(tab) return state.espSelected end
     local function notifyRegion(name,value,tab)
         for _,callback in ipairs(regionCallbacks) do
             local ok,err=pcall(callback,name,value,tab)
@@ -315,11 +309,9 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     -- The head mask is a screen-space image and has no viewport lighting.
     local headPatternGain=.76
     local modelReady, animationStart, generation = false, nil, 0
-    local walkTrack,idleTrack
-    local walking,transitioned=false,false
+    local idleTrack
     local loadingModel,previewWanted=false,false
     local avatarCenter,avatarSize
-    local introDuration,travelDistance=0,3.25
     local previewStatus=label(preview,"",10,PH-29,PW-20,20,C.gray)
     previewStatus.TextXAlignment=Enum.TextXAlignment.Center
     previewStatus.ZIndex=6
@@ -364,13 +356,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     local function updateSelected(name)
         local chosen=selections(activeTab)[name]==true
         local selected=chosen and isPreviewTab(activeTab)
-        local marker=markerButtons[name]
-        if marker then
-            marker.BackgroundColor3=chosen and C.accent or C.black
-            marker.Horizontal.BackgroundColor3=chosen and C.black or C.white
-            marker.Vertical.BackgroundColor3=chosen and C.black or C.white
-            marker.Vertical.Visible=not chosen
-        end
+
         selectionRevision[name]=(selectionRevision[name] or 0)+1
         local revision=selectionRevision[name]
         local serial=generation
@@ -392,15 +378,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
                 end
             end)
         end
-    end
-
-    for _,name in ipairs(regions) do
-        local b=rect(markers,0,0,18,18,C.black)
-        b.Name=name; b.ZIndex=5; b.Visible=false
-        round(b,9); border(b,C.white)
-        local horizontal=rect(b,5,8,8,2,C.white); horizontal.Name="Horizontal"; horizontal.ZIndex=6; round(horizontal,1)
-        local vertical=rect(b,8,5,2,8,C.white); vertical.Name="Vertical"; vertical.ZIndex=6; round(vertical,1)
-        markerButtons[name]=b
     end
 
     local function selectBodyAt(position)
@@ -428,7 +405,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             selectBodyAt(UIS:GetMouseLocation())
         end
     end)
-
 
     local function makeModel()
         -- A neutral, blocky R15 mannequin. The actual player's avatar is not used.
@@ -514,9 +490,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     end
 
     local function stopAnimations(fade)
-        for _,track in pairs({walk=walkTrack,idle=idleTrack}) do
-            pcall(function() track:Stop(fade or 0) end)
-        end
+        if idleTrack then pcall(function() idleTrack:Stop(fade or 0) end) end
     end
 
     local function awaitTrack(animator,name,id)
@@ -577,57 +551,19 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     local function startIntro()
         stopAnimations(0)
         for _,motor in ipairs(motors) do motor.Transform=CFrame.identity end
-        walking=false
-        transitioned=false
-        introDuration=.3
-        if activeTab=="ESP" or not ENABLE_REALISTIC_MOVEMENT then
-            -- ESP is a stationary preview. Use the same final pivot as Combat.
-            model:PivotTo(CFrame.identity)
-            setPreviewStatus(nil)
-            transitioned=true
-            introDuration=.18
-            if ENABLE_REALISTIC_MOVEMENT then
-                local idlePlaying=idleTrack and pcall(function()
-                    idleTrack.Looped=true
-                    idleTrack.Priority=Enum.AnimationPriority.Idle
-                    idleTrack:Play(.15,1,1)
-                end)
-                if not idlePlaying then setPreviewStatus("Pack idle unavailable") end
-            end
-            animationStart=os.clock()
-            viewport.ImageTransparency=1
-            tween(viewport,.22,{ImageTransparency=0})
-            return
-        end
-        if walkTrack and walkTrack.Length>0 then
-            walking=pcall(function()
-                walkTrack.Looped=true
-                walkTrack.Priority=Enum.AnimationPriority.Movement
-                walkTrack:Play(.12,1,1.5*walkTrack.Length/WALK_DURATION)
-                walkTrack.TimePosition=0
-            end)
-        end
+        model:PivotTo(CFrame.identity)
         setPreviewStatus(nil)
-        if walking then
-            introDuration=WALK_DURATION+IDLE_FADE
-            model:PivotTo(CFrame.new(0,0,travelDistance))
-            if not idleTrack then setPreviewStatus("Pack idle unavailable") end
-        else
-            model:PivotTo(CFrame.identity)
+        if ENABLE_REALISTIC_MOVEMENT then
             local idlePlaying=idleTrack and pcall(function()
                 idleTrack.Looped=true
                 idleTrack.Priority=Enum.AnimationPriority.Idle
-                idleTrack:Play(.15)
+                idleTrack:Play(.15,1,1)
             end)
-            if idlePlaying then
-                setPreviewStatus("Pack walk unavailable")
-            else
-                setPreviewStatus("Pack clips inaccessible")
-            end
+            if not idlePlaying then setPreviewStatus("Pack idle unavailable") end
         end
         animationStart=os.clock()
         viewport.ImageTransparency=1
-        tween(viewport,.3,{ImageTransparency=0})
+        tween(viewport,.22,{ImageTransparency=0})
     end
 
     local function loadHighlightTexture()
@@ -719,7 +655,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
                 return
             end
             stopAnimations(0)
-            if walkTrack then walkTrack:Destroy(); walkTrack=nil end
             if idleTrack then idleTrack:Destroy(); idleTrack=nil end
             if headMask then headMask:Destroy(); headMask=nil; headPattern=nil end
             if model then model:Destroy() end
@@ -756,7 +691,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             model:PivotTo(CFrame.identity)
             local bounds; bounds,avatarSize=model:GetBoundingBox()
             avatarCenter=bounds.Position
-            travelDistance=math.clamp(avatarSize.Y*.62,2.8,4.1)
             fitCamera()
 
             local textureAsset=loadHighlightTexture()
@@ -783,21 +717,11 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             pickParams.FilterDescendantsInstances=pickParts
             if animator and ENABLE_REALISTIC_MOVEMENT then
                 setPreviewStatus("Loading movement...")
-                local pending=2
-                task.spawn(function()
-                    local loaded,track=pcall(loadPackTrack,animator,"RealisticWalk",REALISTIC_WALK,clips.walk,REALISTIC_WALK_CLIP_ID)
-                    if loaded and alive then walkTrack=track end
-                    if not loaded then warn("[momentum] Walk: "..tostring(track)) end
-                    pending-=1
-                end)
-                task.spawn(function()
-                    local loaded,track=pcall(loadPackTrack,animator,"RealisticIdle",REALISTIC_IDLE,clips.idle,REALISTIC_IDLE_CLIP_ID)
-                    if loaded and alive then idleTrack=track end
-                    if not loaded then warn("[momentum] Idle: "..tostring(track)) end
-                    pending-=1
-                end)
-                while alive and pending>0 do task.wait(.04) end
+                local loaded,track=pcall(loadPackTrack,animator,"RealisticIdle",REALISTIC_IDLE,clips.idle,REALISTIC_IDLE_CLIP_ID)
+                if loaded and alive then idleTrack=track end
+                if not loaded then warn("[momentum] Idle: "..tostring(track)) end
             end
+
             if not alive or serial~=generation then return end
             loadingModel=false
             modelReady=true
@@ -805,28 +729,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         end)
     end
 
-    local function ease(t)
-        t=math.clamp(t,0,1)
-        return t*t*(3-2*t)
-    end
-
-    local function advance(t)
-        -- Constant travel through the middle stride, with eased start and stop.
-        local ramp=.12
-        if t<ramp then return t*t/(2*ramp*(1-ramp)) end
-        if t>1-ramp then return 1-(1-t)^2/(2*ramp*(1-ramp)) end
-        return (t-ramp/2)/(1-ramp)
-    end
-
-    local function zoneAnchor(name)
-        local sum,weight=Vector3.zero,0
-        for _,part in ipairs(regionParts[name] or {}) do
-            local w=math.max(.15,part.Size.Y)
-            sum+=part.Position*w
-            weight+=w
-        end
-        if weight>0 then return sum/weight end
-    end
     local function projectXY(point)
         local p=camera.CFrame:PointToObjectSpace(point)
         local size=viewport.AbsoluteSize
@@ -836,12 +738,6 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         local x=.5+p.X*focal/depth/size.X
         local y=.5-p.Y*focal/depth/size.Y
         return x,y
-    end
-    local function project(point)
-        local x,y=projectXY(point)
-        if not x then return end
-        if x<.045 or x>.955 or y<.025 or y>.975 then return end
-        return UDim2.fromScale(x,y)
     end
 
     local function updateHeadHighlight(time,brightness)
@@ -895,23 +791,14 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     end
     local function showPreview(show)
         previewWanted=show
-        local useESP=activeTab=="ESP"
-        preview.Visible=show and not useESP
-        espPreview.Visible=show and useESP
+        preview.Visible=show
         if show then
-            local target=useESP and espPreview or preview
-            viewport.Parent=target
-            previewStatus.Parent=target
-            markers.Visible=not useESP
             resetPreviewHighlights()
             for _,name in ipairs(regions) do updateSelected(name) end
             viewport.ImageTransparency=1
-            for _,b in pairs(markerButtons) do b.Visible=false end
             if modelReady then startIntro() else loadModel() end
         else
             stopAnimations(.15)
-            markers.Visible=false
-            for _,b in pairs(markerButtons) do b.Visible=false end
         end
     end
 
@@ -1470,9 +1357,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             local ok,key=pcall(function() return Enum.KeyCode[data.state.menuKey] end)
             if ok and key and key~=Enum.KeyCode.Unknown then state.menuKey=key.Name end
         end
-        if type(data.state.selected)=="table" then
-            for _,name in ipairs(regions) do state.selected[name]=data.state.selected[name]==true; updateSelected(name) end
-        end
+
         if type(data.state.espSelected)=="table" then
             for _,name in ipairs(regions) do state.espSelected[name]=data.state.espSelected[name]==true; updateSelected(name) end
         end
@@ -1547,7 +1432,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         if input.KeyCode.Name==state.menuKey then
             open=not open; main.Visible=open
             refreshBlur()
-            if open and (activeTab=="Combat" or activeTab=="ESP") then showPreview(true) end
+            if open and isPreviewTab(activeTab) then showPreview(true) end
             if not open then previewWanted=false; stopAnimations(0) end
             return
         end
@@ -1594,47 +1479,21 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
             updateDrags(dt,nil)
         end
         updateWatermark(dt)
-        if not (open and (activeTab=="Combat" or activeTab=="ESP") and modelReady and animationStart) then return end
+        if not (open and isPreviewTab(activeTab) and modelReady and animationStart) then return end
         local time=os.clock()-animationStart
-        if walking and not transitioned then
-            local alpha=math.clamp(time/WALK_DURATION,0,1)
-            model:PivotTo(CFrame.new(0,0,travelDistance*(1-advance(alpha))))
-            if alpha>=1 then
-                transitioned=true
-                local idlePlaying=idleTrack and pcall(function()
-                    idleTrack.Looped=true
-                    idleTrack.Priority=Enum.AnimationPriority.Idle
-                    idleTrack:Play(IDLE_FADE,1,1)
-                end)
-                if idlePlaying then
-                    walkTrack:Stop(IDLE_FADE)
-                else
-                    walkTrack:AdjustSpeed(0)
-                    setPreviewStatus("Pack idle unavailable")
-                end
-            end
-        end
-        local markerOpacity=ease((time-introDuration)/.22)
+
         local brightness=.80+.20*(.5+.5*math.sin(time*2.7))
         local tint=Color3.new(brightness,brightness,brightness)
         local textureOffset=(time*.24)%2.2
         updateHeadHighlight(time,brightness)
         for _,name in ipairs(regions) do
-            local b=markerButtons[name]
             for _,texture in ipairs(overlays[name] or {}) do
                 if selections(activeTab)[name] or texture.Transparency<.999 then
                     texture.OffsetStudsU=textureOffset
                     texture.Color3=tint
                 end
             end
-            local anchor=zoneAnchor(name)
-            local projected=anchor and project(anchor)
-            b.Visible=activeTab=="Combat" and markerOpacity>0 and projected~=nil
-            b.BackgroundTransparency=1-markerOpacity*.92
-            b.Horizontal.BackgroundTransparency=1-markerOpacity
-            b.Vertical.BackgroundTransparency=1-markerOpacity
-            b:FindFirstChildOfClass("UIStroke").Transparency=1-markerOpacity*.78
-            if projected then b.Position=projected; b.AnchorPoint=Vector2.new(.5,.5) end
+
         end
     end)
     local window={
@@ -1664,8 +1523,9 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     end
     window.GetSelectedRegions=function(first,second)
         local tab=first==window and second or first
-        local chosen=selections(tab or "Combat")
         local result={}
+        if tab~=nil and not isPreviewTab(tab) then return result end
+        local chosen=selections("ESP")
         for _,name in ipairs(regions) do if chosen[name] then table.insert(result,name) end end
         return result
     end
@@ -1706,7 +1566,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
     env.MomentumUI=window
     env.ZenithUI=window
     refreshKeys()
-    selectTab("Combat")
+    selectTab("ESP")
     return window
 end
 return Momentum
