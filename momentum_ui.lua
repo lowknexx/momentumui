@@ -580,12 +580,23 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         walking=false
         transitioned=false
         introDuration=.3
-        if not ENABLE_REALISTIC_MOVEMENT then
+        if activeTab=="ESP" or not ENABLE_REALISTIC_MOVEMENT then
+            -- ESP is a stationary preview. Use the same final pivot as Combat.
             model:PivotTo(CFrame.identity)
             setPreviewStatus(nil)
+            transitioned=true
+            introDuration=.18
+            if ENABLE_REALISTIC_MOVEMENT then
+                local idlePlaying=idleTrack and pcall(function()
+                    idleTrack.Looped=true
+                    idleTrack.Priority=Enum.AnimationPriority.Idle
+                    idleTrack:Play(.15,1,1)
+                end)
+                if not idlePlaying then setPreviewStatus("Pack idle unavailable") end
+            end
             animationStart=os.clock()
             viewport.ImageTransparency=1
-            tween(viewport,.3,{ImageTransparency=0})
+            tween(viewport,.22,{ImageTransparency=0})
             return
         end
         if walkTrack and walkTrack.Length>0 then
@@ -904,16 +915,26 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         end
     end
 
+    local navVisualState={}
     local function refreshNavigation()
         for _,tab in ipairs(tabs) do
             local selected=tab==activeTab
             local b=tabButtons[tab]
-            if b then
-                b.BackgroundColor3=selected and C.selected or C.rail
-                b.BackgroundTransparency=selected and .10 or 1
-                navIcons[tab].ImageColor3=selected and C.accent or C.gray
-                navLabels[tab].TextColor3=selected and C.white or C.gray
-                navIndicators[tab].Visible=selected
+            if b and navVisualState[tab]~=selected then
+                navVisualState[tab]=selected
+                tween(b,.21,{
+                    BackgroundColor3=selected and C.selected or C.rail,
+                    BackgroundTransparency=selected and .10 or 1
+                })
+                tween(navIcons[tab],.21,{ImageColor3=selected and C.accent or C.gray})
+                tween(navLabels[tab],.21,{TextColor3=selected and C.white or C.gray})
+                local indicator=navIndicators[tab]
+                indicator.Visible=true
+                tween(indicator,.25,{
+                    BackgroundTransparency=selected and 0 or 1,
+                    Size=UDim2.fromOffset(3,selected and 30 or 8),
+                    Position=UDim2.fromOffset(0,selected and 13 or 24)
+                })
             end
         end
     end
@@ -929,6 +950,7 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         end
         local old=pages[activeTab]
         local target=pages[name]
+        local direction=(table.find(tabs,name) or 1)>=(table.find(tabs,activeTab) or 1) and 1 or -1
         tabTransition+=1
         local serial=tabTransition
         for tab,page in pairs(pages) do
@@ -938,15 +960,17 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         end
         activeTab=name
         pageTitle.Text=name
+        pageTitle.TextTransparency=1
+        tween(pageTitle,.24,{TextTransparency=0})
         target.ZIndex=2
-        target.Position=UDim2.fromOffset(8,0)
+        target.Position=UDim2.fromOffset(direction*22,0)
         target.GroupTransparency=1
         target.Visible=true
         if old~=target and old.Visible then
-            pageTweens[old.Name]=tween(old,.18,{GroupTransparency=1,Position=UDim2.fromOffset(-8,0)})
+            pageTweens[old.Name]=tween(old,.25,{GroupTransparency=1,Position=UDim2.fromOffset(-direction*18,0)})
         end
-        pageTweens[name]=tween(target,.23,{GroupTransparency=0,Position=UDim2.fromOffset(0,0)})
-        task.delay(.24,function()
+        pageTweens[name]=tween(target,.32,{GroupTransparency=0,Position=UDim2.fromOffset(0,0)})
+        task.delay(.33,function()
             if not alive or serial~=tabTransition then return end
             for tab,page in pairs(pages) do
                 page.Visible=tab==activeTab
@@ -979,8 +1003,8 @@ function Momentum.CreateWindow(selfOrOptions,maybeOptions)
         text.TextXAlignment=Enum.TextXAlignment.Center
         text.TextTruncate=Enum.TextTruncate.AtEnd
         navLabels[name]=text
-        local active=rect(b,0,13,3,30,C.accent)
-        active.Name="ActiveLine"; round(active,2)
+        local active=rect(b,0,24,3,8,C.accent)
+        active.Name="ActiveLine"; active.BackgroundTransparency=1; round(active,2)
         navIndicators[name]=active
         connect(b.Activated,function() selectTab(name) end)
         connect(b.MouseEnter,function()
